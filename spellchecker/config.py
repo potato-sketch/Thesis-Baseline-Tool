@@ -11,52 +11,33 @@ MODEL_DIR = PROJECT_ROOT / "models"
 RESULTS_DIR = PROJECT_ROOT / "results"
 
 # --- Language resources -----------------------------------------------------
-# Word lists: whitespace-separated words, '#' starts a comment.
-TAGALOG_WORDLIST = DATA_DIR / "tagalog_words.txt"
-TAGALOG_FUNCTION_WORDS = DATA_DIR / "tagalog_function_words.txt"
-TAGALOG_PARADIGMS = DATA_DIR / "tagalog_paradigms.tsv"
-TAGALOG_INFLECTIONS = DATA_DIR / "tagalog_inflections.txt"  # generated from TAGALOG_PARADIGMS
-ENGLISH_WORDLIST = DATA_DIR / "english_words.txt"
-
+# Word lists: whitespace-separated words, '#' starts a comment.  Both come from
+# Universal Dependencies treebanks (below); nothing is hand-written.
 # Drop any extra *.txt word list into these folders and run `train`.
 EXTRA_TAGALOG_DIR = DATA_DIR / "extra" / "tagalog"
 EXTRA_ENGLISH_DIR = DATA_DIR / "extra" / "english"
 
-# Universal Dependencies treebanks: every data/ud/*.conllu is converted into
-# the two lists below (see spellchecker/ud.py).
+# Tagalog word list: the Universal Dependencies treebank UD_Tagalog-Ugnayan.
+# Every data/ud/*.conllu is converted into the two lists below (see
+# spellchecker/ud.py); any *.txt in data/extra/tagalog/ is added to them.
 UD_DIR = DATA_DIR / "ud"
 UD_WORDS = UD_DIR / "tagalog_ud_words.txt"                    # generated
 UD_FUNCTION_WORDS = UD_DIR / "tagalog_ud_function_words.txt"  # generated
 UD_INCLUDE_PROPER_NOUNS = True
 
-# Which Tagalog word list the modeling module uses:
-#   "seed" -- the hand-written lists in data/ (+ generated inflections)
-#   "ud"   -- only the UD treebank(s) in data/ud/
-#   "both" -- the union of the two
-# data/extra/ is used in every mode.
-LEXICONS = ("seed", "ud", "both")
-LEXICON = "both"
-
-# English treebanks (UD_English-EWT): every data/ud_english/*.conllu becomes
-# the list below (see spellchecker/ud.py).
+# English word list (code-switching: nag-text, mag-research): the treebank
+# UD_English-EWT.  Every data/ud_english/*.conllu becomes the list below (see
+# spellchecker/ud.py); any *.txt in data/extra/english/ is added to it.
 UD_ENGLISH_DIR = DATA_DIR / "ud_english"
 UD_ENGLISH_WORDS = UD_ENGLISH_DIR / "english_ud_words.txt"    # generated
 UD_ENGLISH_INCLUDE_PROPER_NOUNS = False
 UD_ENGLISH_MIN_COUNT = 1   # keep words seen at least this often in the treebank
 
-# Which English word list (code-switching: magtext, nag-research) is used:
-#   "seed" -- data/english_words.txt
-#   "ud"   -- only the English UD treebank(s) in data/ud_english/
-#   "both" -- the union of the two
-ENGLISH_LEXICONS = ("seed", "ud", "both")
-ENGLISH_LEXICON = "ud"
-
 TEST_SET = DATA_DIR / "test_sentences.tsv"
 CLEAN_SET = DATA_DIR / "clean_sentences.txt"   # held-out error-free sentences
 
 
-def model_path(lexicon: str, english: str | None = None) -> Path:
-    return MODEL_DIR / f"model-{lexicon}-en_{english or ENGLISH_LEXICON}.json"
+MODEL_PATH = MODEL_DIR / "model.json"
 
 # --- Modeling module ----------------------------------------------------------
 NGRAM_SIZE = 3          # character trigrams

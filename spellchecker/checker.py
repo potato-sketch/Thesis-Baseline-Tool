@@ -33,9 +33,8 @@ def match_case(original: str, suggestion: str) -> str:
 class SpellChecker:
     def __init__(self, model: LanguageModel | None = None, threshold: float | None = None,
                  use_extensions: bool | None = None, skip_proper_nouns: bool = False,
-                 max_suggestions: int | None = None, max_edits: int | None = None,
-                 lexicon: str | None = None) -> None:
-        self.model = model or load_or_train(lexicon)
+                 max_suggestions: int | None = None, max_edits: int | None = None) -> None:
+        self.model = model or load_or_train()
         self.stemmer = Stemmer(config.MIN_STEM_LENGTH)
         self.detector = ErrorDetector(self.model, self.stemmer, threshold, use_extensions)
         self.corrector = ErrorCorrector(self.detector, max_edits, max_suggestions)

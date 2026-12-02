@@ -1,5 +1,5 @@
 """Tagalog morphology shared by the stemmer, the detector, the corrector and
-the inflection generator that builds part of the Tagalog word list.
+the inflection generator.
 
 Phenomena covered (Section III of the paper lists the same set):
 prefixation, infixation (-um-, -in-), suffixation (-in/-hin, -an/-han),
@@ -9,7 +9,6 @@ compound words and the linker -ng.
 """
 from __future__ import annotations
 
-from pathlib import Path
 from typing import Iterable
 
 VOWELS = frozenset("aeiou")
@@ -188,7 +187,7 @@ def is_prefix_before_root(token: str, root: str) -> bool:
 
 
 # --------------------------------------------------------------------------
-# Inflection generator (used by the modeling module to enlarge the lexicon)
+# Inflection generator (forms of a root, used by the unit tests)
 # --------------------------------------------------------------------------
 PARADIGM_CLASSES = {
     "um": "actor focus -um-        kumain, kumakain, kakain",
@@ -255,26 +254,3 @@ def inflect(root: str, classes: Iterable[str], suffix_stem: str | None = None) -
         else:
             raise ValueError(f"unknown paradigm class {cls!r} for root {root!r}")
     return forms
-
-
-def load_paradigms(path: Path) -> list[tuple[str, list[str], str | None]]:
-    """Read `root  classes  [suffix_stem]` lines (tab or space separated)."""
-    entries = []
-    for lineno, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
-        line = line.split("#", 1)[0].strip()
-        if not line:
-            continue
-        parts = line.split()
-        if len(parts) < 2:
-            raise ValueError(f"{path.name}:{lineno}: expected 'root classes [suffix_stem]'")
-        root, classes = parts[0].lower(), [c.strip() for c in parts[1].split(",") if c.strip()]
-        suffix_stem = parts[2].lower() if len(parts) > 2 else None
-        entries.append((root, classes, suffix_stem))
-    return entries
-
-
-def generate_inflections(path: Path) -> list[str]:
-    forms: set[str] = set()
-    for root, classes, suffix_stem in load_paradigms(path):
-        forms |= inflect(root, classes, suffix_stem)
-    return sorted(forms)

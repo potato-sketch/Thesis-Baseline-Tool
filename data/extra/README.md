@@ -1,6 +1,6 @@
 # Extra word lists
 
-Put additional word lists here to grow the lexicon without editing the seed files:
+Put additional word lists here to grow the lexicon beyond the UD treebanks:
 
 - `tagalog/*.txt` — Tagalog words (roots or inflected forms)
 - `english/*.txt` — English words (for code-switching such as *nag-download*)

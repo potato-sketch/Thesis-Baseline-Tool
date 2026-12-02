@@ -24,11 +24,8 @@ SAMPLE_TEXT = (
 
 
 class SpellCheckerApp:
-    def __init__(self, root: tk.Tk, lexicon: str | None = None,
-                 english: str | None = None) -> None:
+    def __init__(self, root: tk.Tk) -> None:
         self.root = root
-        self.lexicon = tk.StringVar(value=lexicon or config.LEXICON)
-        self.english = tk.StringVar(value=english or config.ENGLISH_LEXICON)
         self.model = None
         self.checker: SpellChecker | None = None
         self.flags: list[Flag] = []
@@ -78,12 +75,6 @@ class SpellCheckerApp:
         ttk.Button(bar, text="Open file...", command=self.open_file).pack(side="left", padx=6)
         ttk.Button(bar, text="Clear", command=self.clear).pack(side="left")
         ttk.Separator(bar, orient="vertical").pack(side="left", fill="y", padx=10)
-        for label, var, values in (("Tagalog list", self.lexicon, config.LEXICONS),
-                                   ("English list", self.english, config.ENGLISH_LEXICONS)):
-            ttk.Label(bar, text=label).pack(side="left")
-            combo = ttk.Combobox(bar, textvariable=var, values=values, state="readonly", width=6)
-            combo.pack(side="left", padx=(4, 10))
-            combo.bind("<<ComboboxSelected>>", lambda _e: self._load_model())
         ttk.Label(bar, text="n-gram threshold").pack(side="left")
         scale = ttk.Scale(bar, from_=0.05, to=1.0, variable=self.threshold, length=160,
                           command=lambda _v: self.threshold_label.config(
@@ -142,12 +133,11 @@ class SpellCheckerApp:
 
     # ----------------------------------------------------------------- model
     def _load_model(self) -> None:
-        self.status.set(f"Loading the '{self.lexicon.get()}' Tagalog and "
-                        f"'{self.english.get()}' English word lists ...")
+        self.status.set("Loading the UD Ugnayan (Tagalog) and UD EWT (English) word lists ...")
         self.root.config(cursor="watch")
         self.root.update_idletasks()
         try:
-            self.model = load_or_train(self.lexicon.get(), english=self.english.get())
+            self.model = load_or_train()
         except Exception as exc:  # show the problem instead of a silent crash
             messagebox.showerror("Could not load the model", str(exc))
             self.status.set("Model not loaded.")
@@ -169,7 +159,7 @@ class SpellCheckerApp:
         self.root.config(cursor="watch")
         self.root.update_idletasks()
         try:
-            self.model = load_or_train(self.lexicon.get(), force=True, english=self.english.get())
+            self.model = load_or_train(force=True)
         finally:
             self.root.config(cursor="")
         info = self.model.info
@@ -193,10 +183,9 @@ class SpellCheckerApp:
         self._show(None)
         words = len([t for t in content.split() if t.strip()])
         self.status.set(f"{len(self.flags)} misspelled word(s) in {words} words  |  "
-                        f"threshold {self.checker.threshold:.2f}  |  '{self.lexicon.get()}' "
-                        f"Tagalog: {self.model.info.get('tagalog_words', 0):,} words  |  "
-                        f"'{self.english.get()}' English: "
-                        f"{self.model.info.get('english_words', 0):,} words")
+                        f"threshold {self.checker.threshold:.2f}  |  "
+                        f"Tagalog (UD Ugnayan): {self.model.info.get('tagalog_words', 0):,} words  |  "
+                        f"English (UD EWT): {self.model.info.get('english_words', 0):,} words")
 
     def _show(self, index: int | None) -> None:
         self.current = index
@@ -265,14 +254,14 @@ class SpellCheckerApp:
         self.check()
 
 
-def main(lexicon: str | None = None, english: str | None = None) -> None:
+def main() -> None:
     try:
         from ctypes import windll
         windll.shcore.SetProcessDpiAwareness(1)   # crisp text on high-DPI Windows screens
     except Exception:
         pass
     root = tk.Tk()
-    SpellCheckerApp(root, lexicon, english)
+    SpellCheckerApp(root)
     root.mainloop()
 
 

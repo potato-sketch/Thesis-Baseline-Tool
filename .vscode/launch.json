@@ -25,7 +25,7 @@
       "type": "debugpy",
       "request": "launch",
       "module": "spellchecker",
-      "args": ["train", "--lexicon", "all"],
+      "args": ["train"],
       "cwd": "${workspaceFolder}",
       "console": "integratedTerminal"
     },
@@ -44,15 +44,6 @@
       "request": "launch",
       "module": "spellchecker",
       "args": ["evaluate", "--paper-only", "--report", "results/evaluation_paper_only.md"],
-      "cwd": "${workspaceFolder}",
-      "console": "integratedTerminal"
-    },
-    {
-      "name": "Evaluate with UD Ugnayan only",
-      "type": "debugpy",
-      "request": "launch",
-      "module": "spellchecker",
-      "args": ["evaluate", "--lexicon", "ud", "--report", "results/evaluation_ud.md"],
       "cwd": "${workspaceFolder}",
       "console": "integratedTerminal"
     },

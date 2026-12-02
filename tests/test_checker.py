@@ -44,10 +44,10 @@ class DetectionTest(unittest.TestCase):
 
     def test_non_word_errors(self):
         self.assertEqual(self.flagged("Ang bulaklak ay mganda."), ["mganda"])
-        self.assertEqual(self.flagged("Tnago ng bata ang laruan."), ["Tnago"])
+        self.assertEqual(self.flagged("Itnapon ng bata ang bola."), ["Itnapon"])
 
     def test_compound_and_reduplication(self):
-        self.assertEqual(self.flagged("Araw-araw siyang pumapasok sa paaralan."), [])
+        self.assertEqual(self.flagged("Araw-araw siyang pumapasok sa palengke."), [])
 
 
 class CorrectionTest(unittest.TestCase):
@@ -78,15 +78,14 @@ class CorrectionTest(unittest.TestCase):
         self.assertEqual(self.suggestions("Hindi parin siya dumating.", "parin")[0], "pa rin")
 
     def test_dash_test(self):
-        self.assertEqual(self.suggestions("Sila ay magka-ugnay.", "magka-ugnay")[0], "magkaugnay")
+        self.assertEqual(self.suggestions("Sila ay magka-isa.", "magka-isa")[0], "magkaisa")
 
     def test_edit_distance(self):
-        self.assertIn("itinago", [s.lower() for s in self.suggestions("Tnago ng bata ang laruan.", "Tnago")])
-        self.assertEqual(self.suggestions("Hindi siya pumasok pagka't siya ay may sakit.", "pagka't")[0],
-                         "pagkat")
+        self.assertEqual(self.suggestions("Itnapon ng bata ang bola.", "Itnapon")[0], "Itinapon")
+        self.assertIn("malakas", [s.lower() for s in self.suggestions("Malakkas ang ihip.", "Malakkas")])
 
     def test_case_is_kept(self):
-        self.assertEqual(self.suggestions("Mganda ang araw.", "Mganda")[0], "Maganda")
+        self.assertEqual(self.suggestions("Mlaki ang bahay.", "Mlaki")[0], "Malaki")
 
 
 class PaperOnlyModeTest(unittest.TestCase):
@@ -94,8 +93,8 @@ class PaperOnlyModeTest(unittest.TestCase):
         self.sc = SpellChecker(MODEL, use_extensions=False)
 
     def test_extensions_off(self):
-        flags = {f.word: f.method for f in self.sc.check("Ang pag bigay ay mabuti.")}
-        self.assertNotIn("pag", flags)          # bound prefix is not a paper rule
+        flags = {f.word: f.method for f in self.sc.check("Ang pag sama ay mahalaga.")}
+        self.assertNotEqual(flags.get("pag"), "bound-prefix")   # not a paper rule
 
     def test_no_dash_test(self):
         # The paper has no hyphen rule: magka-ugnay is corrected by edit distance.

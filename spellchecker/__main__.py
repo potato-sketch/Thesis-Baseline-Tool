@@ -3,7 +3,6 @@
   gui                 open the desktop spell checker
   check TEXT          check a sentence (or --file path.txt)
   train               rebuild the automata and the n-gram profile
-  inflect             regenerate data/tagalog_inflections.txt
   evaluate            run the 100-sentence evaluation (recall, precision, ...)
   tune                sweep the n-gram threshold
   stem WORD...        show the stems the stemmer finds
@@ -21,7 +20,7 @@ from . import config
 def _checker(args):
     from .checker import SpellChecker
     from .modeling import load_or_train
-    model = load_or_train(args.lexicon, verbose=True, english=args.english)
+    model = load_or_train(verbose=True)
     return SpellChecker(model, threshold=args.threshold,
                         use_extensions=False if args.paper_only else None,
                         skip_proper_nouns=getattr(args, "skip_proper_nouns", False))
@@ -47,29 +46,15 @@ def cmd_check(args) -> int:
 
 
 def cmd_train(args) -> int:
-    from .modeling import ensure_inflections, load_or_train
+    from .modeling import load_or_train
     from .ud import (english_treebank_files, ensure_english_ud_list, ensure_ud_lists,
                      treebank_files)
-    lexicons = config.LEXICONS if args.lexicon == "all" else [args.lexicon or config.LEXICON]
-    englishes = config.ENGLISH_LEXICONS if args.english == "all" \
-        else [args.english or config.ENGLISH_LEXICON]
-    if any(lx in ("seed", "both") for lx in lexicons):
-        ensure_inflections(force=True)
-    if any(lx in ("ud", "both") for lx in lexicons) and treebank_files():
+    if treebank_files():
         ensure_ud_lists(force=True)
-    if any(en in ("ud", "both") for en in englishes) and english_treebank_files():
+    if english_treebank_files():
         ensure_english_ud_list(force=True)
-    for lexicon in lexicons:
-        for english in englishes:
-            model = load_or_train(lexicon, force=True, verbose=True, english=english)
-            print("Done.", {k: v for k, v in model.info.items() if k != "sources"}, "\n")
-    return 0
-
-
-def cmd_inflect(args) -> int:
-    from .modeling import ensure_inflections, read_wordlist
-    path = ensure_inflections(force=True)
-    print(f"Wrote {len(read_wordlist(path)):,} inflected forms to {path}")
+    model = load_or_train(force=True, verbose=True)
+    print("Done.", {k: v for k, v in model.info.items() if k != "sources"})
     return 0
 
 
@@ -85,8 +70,8 @@ def cmd_evaluate(args) -> int:
     ev = evaluate(checker, items, _clean(args))
     info = checker.model.info
     report = format_report(ev, f"Evaluation of the Filipino spell checker "
-                               f"(Tagalog: {info.get('lexicon', '?')} word list, "
-                               f"English: {info.get('english_lexicon', '?')} word list)")
+                               f"(Tagalog: {info.get('lexicon', '?')}, "
+                               f"English: {info.get('english_lexicon', '?')})")
     if args.report:
         out = Path(args.report)
         out.parent.mkdir(parents=True, exist_ok=True)
@@ -100,7 +85,7 @@ def cmd_evaluate(args) -> int:
 def cmd_tune(args) -> int:
     from .evaluation import load_test_set, tune
     from .modeling import load_or_train
-    model = load_or_train(args.lexicon, verbose=True, english=args.english)
+    model = load_or_train(verbose=True)
     items = load_test_set(Path(args.test))
     thresholds = [float(t) for t in args.thresholds.split(",")]
     clean = _clean(args)
@@ -124,7 +109,7 @@ def cmd_tune(args) -> int:
 def cmd_stem(args) -> int:
     from .detection import ErrorDetector
     from .modeling import load_or_train
-    detector = ErrorDetector(load_or_train(args.lexicon, verbose=True, english=args.english))
+    detector = ErrorDetector(load_or_train(verbose=True))
     for word in args.words:
         w = word.lower()
         print(f"{word:<20} dictionary stems: {', '.join(detector.stems(w)[:5]) or '-':<30} "
@@ -148,7 +133,7 @@ def cmd_phonetic(args) -> int:
 
 def cmd_gui(args) -> int:
     from .gui import main as gui_main
-    gui_main(args.lexicon, args.english)
+    gui_main()
     return 0
 
 
@@ -157,17 +142,7 @@ def build_parser() -> argparse.ArgumentParser:
                                 description="Filipino spell checker (Octaviano & Borra, TENCON 2017)")
     sub = p.add_subparsers(dest="command")
 
-    def lexicon_option(sp, extra=()):
-        sp.add_argument("--lexicon", choices=[*config.LEXICONS, *extra], default=None,
-                        help=f"Tagalog word list: seed, ud (treebanks in data/ud/) or both "
-                             f"(default {config.LEXICON})")
-        sp.add_argument("--english", choices=[*config.ENGLISH_LEXICONS, *extra], default=None,
-                        help=f"English word list: seed (data/english_words.txt), ud "
-                             f"(treebanks in data/ud_english/) or both "
-                             f"(default {config.ENGLISH_LEXICON})")
-
     def detection_options(sp):
-        lexicon_option(sp)
         sp.add_argument("--threshold", type=float, default=None,
                         help=f"n-gram threshold (default {config.NGRAM_THRESHOLD})")
         sp.add_argument("--paper-only", action="store_true",
@@ -181,10 +156,7 @@ def build_parser() -> argparse.ArgumentParser:
     detection_options(sp)
     sp.set_defaults(func=cmd_check)
 
-    sp = sub.add_parser("train", help="rebuild the model")
-    lexicon_option(sp, extra=("all",))
-    sp.set_defaults(func=cmd_train)
-    sub.add_parser("inflect", help="regenerate the inflected Tagalog forms").set_defaults(func=cmd_inflect)
+    sub.add_parser("train", help="rebuild the model").set_defaults(func=cmd_train)
 
     def test_options(sp):
         sp.add_argument("--test", default=str(config.TEST_SET))
@@ -201,23 +173,19 @@ def build_parser() -> argparse.ArgumentParser:
 
     sp = sub.add_parser("tune", help="sweep the n-gram threshold")
     test_options(sp)
-    lexicon_option(sp)
     sp.add_argument("--thresholds", default="0.05,0.1,0.2,0.3,0.4,0.5,0.6,0.7,0.8,0.9,1.0")
     sp.add_argument("--paper-only", action="store_true")
     sp.set_defaults(func=cmd_tune)
 
     sp = sub.add_parser("stem", help="show stems")
     sp.add_argument("words", nargs="+")
-    lexicon_option(sp)
     sp.set_defaults(func=cmd_stem)
 
     sp = sub.add_parser("phonetic", help="show metaphone codes")
     sp.add_argument("words", nargs="+")
     sp.set_defaults(func=cmd_phonetic)
 
-    sp = sub.add_parser("gui", help="open the desktop app")
-    lexicon_option(sp)
-    sp.set_defaults(func=cmd_gui)
+    sub.add_parser("gui", help="open the desktop app").set_defaults(func=cmd_gui)
     return p
 
 

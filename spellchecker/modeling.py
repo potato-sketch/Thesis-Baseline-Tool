@@ -15,7 +15,6 @@ from pathlib import Path
 
 from . import config
 from .dafsa import DAFSA
-from .morphology import generate_inflections
 from .ngram import NGramProfile
 from .stemmer import Stemmer
 from .tokenizer import normalize
@@ -54,104 +53,43 @@ def read_wordlist(path: Path) -> list[str]:
     return words
 
 
-def ensure_inflections(force: bool = False) -> Path:
-    """(Re)generate tagalog_inflections.txt from tagalog_paradigms.tsv."""
-    src, dst = config.TAGALOG_PARADIGMS, config.TAGALOG_INFLECTIONS
-    if src.exists() and (force or not dst.exists() or dst.stat().st_mtime < src.stat().st_mtime):
-        forms = generate_inflections(src)
-        header = ("# GENERATED from tagalog_paradigms.tsv by `python -m spellchecker inflect`.\n"
-                  "# Do not edit by hand: edit the .tsv file and retrain instead.\n")
-        dst.write_text(header + "\n".join(forms) + "\n", encoding="utf-8")
-    return dst
-
-
 def _extra(folder: Path) -> list[Path]:
     return sorted(folder.glob("*.txt")) if folder.exists() else []
 
 
-def _check_lexicon(lexicon: str | None) -> str:
-    lexicon = lexicon or config.LEXICON
-    if lexicon not in config.LEXICONS:
-        raise ValueError(f"lexicon must be one of {config.LEXICONS}, not {lexicon!r}")
-    return lexicon
+def tagalog_sources() -> list[Path]:
+    """Tagalog content words: UD Tagalog-Ugnayan plus data/extra/tagalog/."""
+    return [config.UD_WORDS, *_extra(config.EXTRA_TAGALOG_DIR)]
 
 
-def _check_english(english: str | None) -> str:
-    english = english or config.ENGLISH_LEXICON
-    if english not in config.ENGLISH_LEXICONS:
-        raise ValueError(f"English word list must be one of {config.ENGLISH_LEXICONS}, "
-                         f"not {english!r}")
-    return english
+def function_word_sources() -> list[Path]:
+    return [config.UD_FUNCTION_WORDS]
 
 
-def _uses_seed(lexicon: str) -> bool:
-    return lexicon in ("seed", "both")
+def english_sources() -> list[Path]:
+    """English words: UD English-EWT plus data/extra/english/."""
+    return [config.UD_ENGLISH_WORDS, *_extra(config.EXTRA_ENGLISH_DIR)]
 
 
-def _uses_ud(lexicon: str) -> bool:
-    return lexicon in ("ud", "both")
-
-
-def tagalog_sources(lexicon: str) -> list[Path]:
-    paths = []
-    if _uses_seed(lexicon):
-        paths += [config.TAGALOG_WORDLIST, config.TAGALOG_INFLECTIONS]
-    if _uses_ud(lexicon):
-        paths.append(config.UD_WORDS)
-    return [*paths, *_extra(config.EXTRA_TAGALOG_DIR)]
-
-
-def function_word_sources(lexicon: str) -> list[Path]:
-    paths = []
-    if _uses_seed(lexicon):
-        paths.append(config.TAGALOG_FUNCTION_WORDS)
-    if _uses_ud(lexicon):
-        paths.append(config.UD_FUNCTION_WORDS)
-    return paths
-
-
-def english_sources(english: str) -> list[Path]:
-    paths = []
-    if _uses_seed(english):
-        paths.append(config.ENGLISH_WORDLIST)
-    if _uses_ud(english):
-        paths.append(config.UD_ENGLISH_WORDS)
-    return [*paths, *_extra(config.EXTRA_ENGLISH_DIR)]
-
-
-def all_sources(lexicon: str, english: str) -> list[Path]:
-    """Every file the model of this lexicon is built from (for retraining)."""
+def all_sources() -> list[Path]:
+    """Every file the model is built from (for retraining)."""
     from .ud import english_treebank_files, treebank_files
-    generators = []
-    if _uses_seed(lexicon):
-        generators.append(config.TAGALOG_PARADIGMS)
-    if _uses_ud(lexicon):
-        generators += treebank_files()
-    if _uses_ud(english):
-        generators += english_treebank_files()
-    return [*tagalog_sources(lexicon), *function_word_sources(lexicon),
-            *english_sources(english), *generators]
+    return [*tagalog_sources(), *function_word_sources(), *english_sources(),
+            *treebank_files(), *english_treebank_files()]
 
 
 # ------------------------------------------------------------------ training
-def train(lexicon: str | None = None, verbose: bool = False,
-          english: str | None = None) -> LanguageModel:
-    lexicon, english = _check_lexicon(lexicon), _check_english(english)
+def train(verbose: bool = False) -> LanguageModel:
     t0 = time.perf_counter()
-    if _uses_seed(lexicon):
-        ensure_inflections()
-    if _uses_ud(lexicon):
-        from .ud import ensure_ud_lists
-        ensure_ud_lists()
-    if _uses_ud(english):
-        from .ud import ensure_english_ud_list
-        ensure_english_ud_list()
+    from .ud import ensure_english_ud_list, ensure_ud_lists
+    ensure_ud_lists()
+    ensure_english_ud_list()
 
     function_words: set[str] = set()
-    for path in function_word_sources(lexicon):
+    for path in function_word_sources():
         function_words.update(read_wordlist(path))
     content: set[str] = set()
-    for path in tagalog_sources(lexicon):
+    for path in tagalog_sources():
         if path.exists():
             content.update(read_wordlist(path))
     tagalog = content | function_words
@@ -159,13 +97,12 @@ def train(lexicon: str | None = None, verbose: bool = False,
     # UD tags 'bago' "before" as SCONJ, but 'bago' "new" takes affixes and the
     # linker (bagong, baguhin), so it must stay usable as a stem.
     function_words -= content
-    english_lexicon = english
     english_words: set[str] = set()
-    for path in english_sources(english_lexicon):
+    for path in english_sources():
         if path.exists():
             english_words.update(read_wordlist(path))
     if verbose:
-        print(f"  word lists (Tagalog {lexicon}, English {english_lexicon}): "
+        print(f"  word lists (Tagalog: UD Ugnayan, English: UD EWT): "
               f"{len(tagalog):,} Tagalog, {len(english_words):,} English, "
               f"{len(function_words):,} function words")
 
@@ -186,8 +123,8 @@ def train(lexicon: str | None = None, verbose: bool = False,
 
     info = {
         "version": MODEL_VERSION,
-        "lexicon": lexicon,
-        "english_lexicon": english_lexicon,
+        "lexicon": "UD Tagalog-Ugnayan",
+        "english_lexicon": "UD English-EWT",
         "trained_at": time.strftime("%Y-%m-%d %H:%M:%S"),
         "seconds": round(time.perf_counter() - t0, 2),
         "tagalog_words": len(tagalog),
@@ -198,7 +135,7 @@ def train(lexicon: str | None = None, verbose: bool = False,
         "tagalog_states": tl_automaton.num_states,
         "english_states": en_automaton.num_states,
         "sources": [str(p.relative_to(config.PROJECT_ROOT))
-                    for p in all_sources(lexicon, english_lexicon) if p.exists()],
+                    for p in all_sources() if p.exists()],
     }
     return LanguageModel(tl_automaton, en_automaton, frozenset(function_words), profile, info)
 
@@ -233,25 +170,21 @@ _MODEL_CODE = [Path(__file__).with_name(n) for n in
                 "config.py", "ud.py")]
 
 
-def is_stale(lexicon: str | None = None, english: str | None = None) -> bool:
+def is_stale() -> bool:
     """True if a word list, or code that shapes the model, changed since training."""
-    lexicon, english = _check_lexicon(lexicon), _check_english(english)
-    path = config.model_path(lexicon, english)
+    path = config.MODEL_PATH
     if not path.exists():
         return True
     built = path.stat().st_mtime
     return any(p.exists() and p.stat().st_mtime > built
-               for p in [*all_sources(lexicon, english), *_MODEL_CODE])
+               for p in [*all_sources(), *_MODEL_CODE])
 
 
-def load_or_train(lexicon: str | None = None, force: bool = False,
-                  verbose: bool = False, english: str | None = None) -> LanguageModel:
-    """Load the saved model of a Tagalog lexicon and an English lexicon ("seed",
-    "ud" or "both"; defaults config.LEXICON and config.ENGLISH_LEXICON),
-    retraining first if one of its resources changed."""
-    lexicon, english = _check_lexicon(lexicon), _check_english(english)
-    path = config.model_path(lexicon, english)
-    if not force and not is_stale(lexicon, english):
+def load_or_train(force: bool = False, verbose: bool = False) -> LanguageModel:
+    """Load the saved model (Tagalog: UD Ugnayan; English: UD EWT), retraining
+    first if one of its resources changed."""
+    path = config.MODEL_PATH
+    if not force and not is_stale():
         try:
             model = load(path)
             if model.info.get("version") == MODEL_VERSION:
@@ -259,8 +192,8 @@ def load_or_train(lexicon: str | None = None, force: bool = False,
         except (OSError, ValueError, KeyError):
             pass
     if verbose:
-        print(f"Training the language model (Tagalog {lexicon}, English {english}) ...")
-    model = train(lexicon, verbose=verbose, english=english)
+        print("Training the language model (Tagalog: UD Ugnayan, English: UD EWT) ...")
+    model = train(verbose=verbose)
     save(model, path)
     if verbose:
         print(f"  saved to {path} in {model.info['seconds']} s")

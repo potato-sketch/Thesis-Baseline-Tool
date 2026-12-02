@@ -10,6 +10,11 @@ It detects and corrects typographical errors in Filipino text, including inflect
 (*nag-text, mag-research*; the solid *magtext* is corrected to *mag-text*), and ranks suggestions with a Filipino variant of the
 metaphone algorithm. Pure Python standard library — nothing to install.
 
+Both word lists come from published Universal Dependencies treebanks: Tagalog from
+[UD_Tagalog-Ugnayan](https://github.com/UniversalDependencies/UD_Tagalog-Ugnayan) and English from
+[UD_English-EWT](https://github.com/UniversalDependencies/UD_English-EWT). No word list is
+hand-written.
+
 ## Run it in VS Code
 
 1. **File → Open Folder…** and choose this folder.
@@ -24,7 +29,6 @@ metaphone algorithm. Pure Python standard library — nothing to install.
 | Train model (modeling module) | Rebuilds the automata and the trigram profile from `data/` |
 | Evaluate (100 test sentences) | Recall, precision, F-measure, suggestion adequacy → `results/evaluation.md` |
 | Evaluate, paper-only pipeline | Same, with this project's extensions switched off |
-| Evaluate with UD Ugnayan only | Same, with the treebank as the only Tagalog word list → `results/evaluation_ud.md` |
 | Tune n-gram threshold | The threshold experiment of Section II-B |
 | Unit tests | 37 tests, including every example given in the paper |
 
@@ -34,7 +38,6 @@ The tests also appear in the **Testing** view (beaker icon). The same commands w
 python -m spellchecker gui
 python -m spellchecker check "Hindi parin siya pumasok dahil mganda ang panahon."
 python -m spellchecker evaluate -v
-python -m spellchecker evaluate --lexicon ud
 python -m spellchecker tune
 python -m spellchecker stem isinasama nagtetext kagandahan
 python -m spellchecker phonetic aksion aksiyon aksyon
@@ -74,54 +77,48 @@ The **Terminal → Run Task…** entries pick `python3` automatically on a Mac.
 
 The paper tested 100 sentences from students' translation exercises, each with one error.
 Those sentences and the paper's word lists were not published, so this replication ships
-its own resources (see *Assumptions*). [data/test_sentences.tsv](data/test_sentences.tsv) has
+its own test sentences. [data/test_sentences.tsv](data/test_sentences.tsv) has
 100 sentences with **exactly the error-type distribution of Table I** (8 insertion,
 28 deletion, 37 substitution, 9 space deletion, 12 hyphen insertion, 6 space insertion),
-including the six example pairs of Table I.
+including the six example pairs of Table I. [data/clean_sentences.txt](data/clean_sentences.txt)
+holds 40 **error-free sentences**; every flag on them is a false positive.
 
-The test sentences and the seed lexicon were written together, so every correct word in them
-is in the lexicon, which makes precision on them unrealistically perfect. For a fair
-precision figure, [data/clean_sentences.txt](data/clean_sentences.txt) holds 40 **held-out
-error-free sentences** on other topics whose vocabulary was deliberately *not* added to the
-lexicon; every flag on them is a false positive (out-of-vocabulary words — the same cause the
-paper gives for its false positives).
+n-gram threshold 0.20, Tagalog word list UD Ugnayan, English word list UD English-EWT,
+precision counted over the test sentences plus the clean sentences:
 
-n-gram threshold 0.20, English word list from UD English-EWT (see below), precision counted
-over the test sentences plus the held-out clean sentences:
-
-| Tagalog word list | Recall | Precision | F-measure | Suggestion adequacy | Right word first |
+| Pipeline | Recall | Precision | F-measure | Suggestion adequacy | Right word first |
 |---|---|---|---|---|---|
-| **both** (seed + UD Ugnayan), default | 97.00% | 64.67% | 77.60% | 98.97% | 89.69% |
-| both, paper-only pipeline | 87.00% | 64.44% | 74.04% | 91.95% | 81.61% |
-| seed only | 97.00% | 63.40% | 76.68% | 98.97% | 89.69% |
-| UD Ugnayan only | 100.00% | 20.53% | 34.07% | 31.00% | |
+| **with extensions**, default | 100.00% | 20.53% | 34.07% | 31.00% | 27.00% |
+| paper-only | 94.00% | 20.43% | 33.57% | 22.34% | 20.21% |
 | *Paper (Octaviano & Borra, 2017)* | *81%* | *53.64%* | *64.53%* | *87.78%* | |
 
 Full tables (per error type, false negatives, false alarms, failed suggestions) are in
-[results/](results/): `evaluation.md` (both), `evaluation_paper_only.md`,
-`evaluation_seed.md`, `evaluation_ud.md` and `evaluation_ud_paper_only.md`. These numbers
-are not directly comparable with the paper's: different lexicon, different sentences. The
-threshold was chosen on the same data it is reported on. The *behaviour* matches what the
-paper describes:
+[results/](results/): `evaluation.md` and `evaluation_paper_only.md`. These numbers are not
+directly comparable with the paper's: different word list, different sentences.
 
-- Missed errors come from the stemmer or the trigram profile: *kalabay* passes because all
-  trigrams of its stem *labay* are frequent, and *maintindhan* passes because the stemmer
-  reads it as *ma-intindi-han*.
-- False positives are out-of-vocabulary words: loanwords (*henerasyon, eksperto*), proper
-  nouns (*Rizal, Palawan*), roots missing from the seed lexicon.
-- The right word is not always ranked first, because ranking is phonetic. *meron* → *mayroon*
-  is never suggested: it is 3 edits away.
+UD Ugnayan has 94 sentences and **427 Tagalog words**, far smaller than a real dictionary,
+and that explains the results:
 
-`python -m spellchecker tune` reproduces the threshold experiment: lower thresholds raise
-recall and also false alarms.
+- Recall is high because almost every word outside those 427 is unknown and gets flagged.
+- False positives are ordinary Tagalog words the treebank doesn't contain (*paaralan,
+  simbahan, bakuran, bumili*).
+- Suggestion adequacy is low because the intended correction is usually not among the
+  427 words, so the corrector cannot propose it (*mganda* gets no suggestion: *maganda*
+  is not in Ugnayan).
 
-## Using a Universal Dependencies treebank as the word list
+`python -m spellchecker tune` reproduces the threshold experiment. With this word list,
+higher thresholds give fewer false alarms (F-measure 40.17% at 1.00 against 34.07% at
+0.20); the threshold was left at 0.20.
 
-Every `*.conllu` file in [data/ud/](data/ud/) is converted by
-[spellchecker/ud.py](spellchecker/ud.py) into `tagalog_ud_words.txt` (written forms +
-lemmas) and `tagalog_ud_function_words.txt` (closed-class words). Choose the word list with
-`LEXICON` in [config.py](spellchecker/config.py), `--lexicon seed|ud|both` on the command
-line, or the **Word list** dropdown in the app.
+## Word lists from Universal Dependencies treebanks
+
+Both word lists are built by [spellchecker/ud.py](spellchecker/ud.py) from treebanks in
+CoNLL-U format, and rebuilt automatically when a `.conllu` file changes.
+
+### Tagalog: UD Tagalog-Ugnayan
+
+Every `*.conllu` file in [data/ud/](data/ud/) is converted into `tagalog_ud_words.txt`
+(written forms + lemmas) and `tagalog_ud_function_words.txt` (closed-class words).
 
 | CoNLL-U column | Used for |
 |---|---|
@@ -135,26 +132,16 @@ UD tags *bago* "before" as SCONJ, but *bago* "new" takes the linker (*bagong*) a
 **Included: [UD_Tagalog-Ugnayan](https://github.com/UniversalDependencies/UD_Tagalog-Ugnayan)**
 (Angelina Aquino, University of the Philippines; CC BY-NC-SA 4.0; its README and license are
 in `data/ud/`). It has 94 sentences and 1,011 tokens of DepEd educational text, which give
-**427 Tagalog words** (356 content words and lemmas, 71 function words). On its own that is
-far too small for a spell checker: almost every word is unknown, so recall is high only
-because nearly everything is flagged. Only 31% of errors get the intended correction, since
-it usually isn't among the 427 words. Combined with the seed list it helps, with fewer false
-alarms on the held-out text than the seed list alone (54 vs 57).
+427 Tagalog words (356 content words and lemmas, 71 function words).
 
-For a UD-based word list of useful size,
-[UD_Tagalog-NewsCrawl](https://github.com/UniversalDependencies/UD_Tagalog-NewsCrawl)
-(15,619 sentences, 320,646 tokens, CC BY-SA 4.0; data files on its `dev` branch) is about
-300× larger. Drop its `.conllu` files into `data/ud/` and retrain. Keep any sentences you
-evaluate on out of the word list.
-
-## English word list: UD English-EWT
+### English: UD English-EWT
 
 The English automaton (code-switching: *nag-text, mag-research*) is built from
 [UD_English-EWT](https://github.com/UniversalDependencies/UD_English-EWT) (CC BY-SA 4.0;
 its README and license are in [data/ud_english/](data/ud_english/)): 16,622 sentences and
 254,820 words of blogs, reviews, e-mail and web text. Every `*.conllu` file in that folder
-is converted by [spellchecker/ud.py](spellchecker/ud.py) into `english_ud_words.txt`
-(14,103 words). Web text is noisy, so the converter keeps only plain alphabetic words:
+is converted into `english_ud_words.txt` (14,103 words). Web text is noisy, so the converter
+keeps only plain alphabetic words:
 
 | Skipped | Why |
 |---|---|
@@ -164,39 +151,26 @@ is converted by [spellchecker/ud.py](spellchecker/ud.py) into `english_ud_words.
 | Pieces of multiword tokens (*gonna* = *gon* + *na*) | Only the written form is kept; *na* is Tagalog, not English |
 | Digits, apostrophes, one-letter words other than *a* and *i* | |
 
-Choose the English list with `ENGLISH_LEXICON` in [config.py](spellchecker/config.py),
-`--english seed|ud|both` on the command line, or the **English list** dropdown in the app.
-`seed` is the earlier hand-written [data/english_words.txt](data/english_words.txt) (~700 words).
-With the default Tagalog list:
-
-| English word list | Recall | Precision | F-measure | Suggestion adequacy |
-|---|---|---|---|---|
-| seed (700 words) | 97.00% | 64.24% | 77.29% | 98.97% |
-| **ud** (EWT, 14,103 words), default | 97.00% | 64.67% | 77.60% | 98.97% |
-| both | 97.00% | 65.10% | 77.91% | 98.97% |
-
-A larger English list also contains words that are Tagalog prefixes (*nag* "to nag", *pan*,
+A large English list also contains words that are Tagalog prefixes (*nag* "to nag", *pan*,
 *sing*). Extension 1 below therefore flags a prefix of three or more letters written alone
-even when the English list knows it. In paper-only mode the split test uses both word
-lists, so it now finds splits such as *nag aral* and *par in*. Because the paper computes
-edit-distance candidates only when space-dash finds nothing, paper-only suggestion adequacy
-drops (96.59% with the seed English list, 91.95% with EWT). That is the paper's rule
-applied to a bigger dictionary.
+even when the English list knows it.
+
+### Bigger word lists
+
+To grow either list, drop more treebanks into `data/ud/` or `data/ud_english/`, or plain word
+lists into `data/extra/` (see its README), and retrain. For Tagalog,
+[UD_Tagalog-NewsCrawl](https://github.com/UniversalDependencies/UD_Tagalog-NewsCrawl)
+(15,619 sentences, 320,646 tokens, CC BY-SA 4.0; data files on its `dev` branch) is about
+300x larger than Ugnayan. Keep any sentences you evaluate on out of the word list.
 
 ## Assumptions and deviations
 
 The paper leaves several details open. Every choice made here is listed below.
 
 **Resources (the biggest difference).** The paper's word lists are not public. This project
-ships a seed lexicon: [data/tagalog_words.txt](data/tagalog_words.txt) (~900 content
-words), [data/tagalog_function_words.txt](data/tagalog_function_words.txt),
-[data/tagalog_paradigms.tsv](data/tagalog_paradigms.tsv) (≈ 250 roots with their
-affixation classes, expanded to ~2,300 inflected forms in `tagalog_inflections.txt`), and
-[data/english_words.txt](data/english_words.txt) (~700 words; the default English list is
-now UD English-EWT, see above). That is 3,500 Tagalog words in total, far smaller than a
-real dictionary. The default word list adds the UD
-Ugnayan treebank (see above). Put bigger lists in `data/extra/` (see its README) or more
-treebanks in `data/ud/`, and retrain.
+uses published treebanks instead: UD Tagalog-Ugnayan (427 Tagalog words) and UD English-EWT
+(14,103 English words), see above. Put bigger lists in `data/extra/` (see its README) or
+more treebanks in `data/ud/`, and retrain.
 
 **Extensions** (on by default; `--paper-only` or the GUI checkbox turns them off):
 
@@ -239,8 +213,8 @@ treebanks in `data/ud/`, and retrain.
    hyphenated, and neither are the assimilated nasal prefixes *pan-, man-, pam-* (so
    *manpower* is not *man-power*). A reduplicated syllable must copy the root's first
    letters (*nagte-text*, not *maa-gang*). Infixed forms (*tinry, chineck*) are left as
-   they are. The rule needs a good Tagalog word list: with UD Ugnayan alone, *mabait* is
-   missing and is read as *ma-* + English *bait*. The paper accepts both *magtext* and
+   they are. The rule needs a good Tagalog word list: UD Ugnayan has no *mabait*, so it
+   is read as *ma-* + English *bait*. The paper accepts both *magtext* and
    *nag-text*; in paper-only mode *magtext* is
    still accepted and *nag binge* still merges to *nagbinge*.
 
@@ -260,7 +234,7 @@ details the paper leaves open (below) are shared by both modes.
 
 ```
 spellchecker/      the three modules + CLI + GUI
-data/              word lists, paradigms, test sentences, held-out clean sentences
+data/              test sentences, held-out clean sentences
 data/ud/           Tagalog UD treebanks (*.conllu) and the word lists generated from them
 data/ud_english/   English UD treebank (EWT) and the English word list generated from it
 data/extra/        drop-in folders for larger word lists
